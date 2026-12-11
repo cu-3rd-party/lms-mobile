@@ -16,6 +16,7 @@ import 'package:cumobile/data/models/student_task.dart';
 import 'package:cumobile/data/models/task_comment.dart';
 import 'package:cumobile/data/models/task_details.dart';
 import 'package:cumobile/data/models/task_event.dart';
+import 'package:cumobile/data/models/timetable.dart';
 import 'package:cumobile/data/services/ical_service.dart';
 
 class _DemoActivity {
@@ -1703,6 +1704,98 @@ class DemoService {
     return [
       EventRecording(url: _recordingUrl, duration: 4800 + random.nextInt(900)),
     ];
+  }
+
+  static const _weekdayNames = [
+    'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+  ];
+
+  static String _shiftTime(String time, int shift) {
+    final parts = time.split(':');
+    final minutes = int.parse(parts[0]) * 60 + int.parse(parts[1]) + shift;
+    return '${_two(minutes ~/ 60)}:${_two(minutes % 60)}';
+  }
+
+  TimetableSlot _demoSlot(_DemoSlot slot, DateTime day) {
+    return TimetableSlot(
+      // id серии совпадает с id занятия дня: сверка с сегодняшними
+      // занятиями работает и в демо.
+      calendarEventId: _eventId(slot.courseId, day, slot),
+      eventType: slot.type,
+      schedule: TimetableSchedule(
+        dayOfWeek: _weekdayNames[slot.weekday - 1],
+        startTime: slot.start,
+        endTime: slot.end,
+        interval: 1,
+        startDate: _date(_semesterStart),
+        endDate: _date(_semesterStart.add(const Duration(days: 16 * 7))),
+      ),
+      locationTitle: slot.room,
+      locationBuilding: 'ЦТ',
+      hosts: [TimetableHost(email: slot.host.email, name: slot.host.name)],
+    );
+  }
+
+  List<TimetableCourse> demoStudentTimetable() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return [
+      for (final course in _courses.where((c) => !c.isArchived))
+        if (_slots.any((s) => s.courseId == course.id))
+          TimetableCourse(
+            courseId: course.id,
+            courseName: course.name,
+            eventRows: [
+              for (final type in ['lecture', 'seminar'])
+                for (final (index, slot) in _slots
+                        .where((s) => s.courseId == course.id && s.type == type)
+                        .indexed)
+                  TimetableRow(
+                    courseId: course.id,
+                    eventType: type,
+                    eventRowNumber: index + 1,
+                    slot: _demoSlot(slot, today),
+                  ),
+            ],
+          ),
+    ];
+  }
+
+  List<TimetableSlot> demoTimetableVariants(
+    int courseId,
+    String eventType,
+    int rowNumber,
+  ) {
+    final sameType = _slots
+        .where((s) => s.courseId == courseId && s.type == eventType)
+        .toList();
+    if (rowNumber < 1 || rowNumber > sameType.length) return [];
+    final own = sameType[rowNumber - 1];
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    // Группы других преподавателей — назавтра и послезавтра: в сегодняшних
+    // занятиях дня их нет, и «сейчас» они не перебивают.
+    final others = [
+      for (final (index, host) in [_mentor, _reviewer, _lecturer]
+              .where((h) => h.email != own.host.email)
+              .take(2)
+              .indexed)
+        _demoSlot(
+          _DemoSlot(
+            courseId,
+            today.add(Duration(days: index + 1)).weekday,
+            _shiftTime(own.start, 60 * (index + 1)),
+            _shiftTime(own.end, 60 * (index + 1)),
+            own.type,
+            'offline',
+            'W31${index + 2}',
+            host,
+          ),
+          today.add(Duration(days: index + 1)),
+        ),
+    ];
+    return [_demoSlot(own, today), ...others];
   }
 
   static const _gitHtml = '''

@@ -231,6 +231,17 @@ class Analytics {
         'themeId': themeId,
       });
 
+  /// Нажатие на пару в разделе «Пары»; isOwn — своя это группа или другого
+  /// преподавателя.
+  static Future<void> courseLessonLinkPressed({
+    required int courseId,
+    required bool isOwn,
+  }) =>
+      AppMetrica.reportEventWithMap('course.lesson.linkPressed', {
+        'courseId': courseId,
+        'isOwn': isOwn,
+      });
+
   static Future<void> longreadOpened({
     required String from,
     required int courseId,

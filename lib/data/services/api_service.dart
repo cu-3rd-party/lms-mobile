@@ -24,6 +24,7 @@ import 'package:cumobile/data/models/task_comment.dart';
 import 'package:cumobile/data/models/task_details.dart';
 import 'package:cumobile/data/models/task_event.dart';
 import 'package:cumobile/data/models/student_performance.dart';
+import 'package:cumobile/data/models/timetable.dart';
 
 class ApiService {
   static const String baseUrl = 'https://my.centraluniversity.ru/api';
@@ -1115,6 +1116,39 @@ class ApiService {
       parse: (json) =>
           _parseList(json, EventRecording.fromJson).where((r) => r.url.isNotEmpty).toList(),
       label: 'fetching event recordings',
+    );
+  }
+
+  Future<List<TimetableCourse>?> fetchStudentTimetable({
+    void Function(List<TimetableCourse> courses)? onCached,
+  }) async {
+    if (demoService.isDemoMode) return demoService.demoStudentTimetable();
+    return _cachedGet(
+      '/micro-lms/students/me/timetables',
+      maxAge: CacheTtl.short,
+      parse: (json) => _parseList(json, TimetableCourse.fromJson),
+      label: 'fetching timetable',
+      onCached: onCached,
+    );
+  }
+
+  /// Все варианты строки расписания: своя группа и группы других
+  /// преподавателей. LMS отвечает 400, если студент не записан на курс.
+  Future<List<TimetableSlot>?> fetchTimetableVariants(
+    int courseId,
+    String eventType,
+    int eventRowNumber, {
+    void Function(List<TimetableSlot> slots)? onCached,
+  }) async {
+    if (demoService.isDemoMode) {
+      return demoService.demoTimetableVariants(courseId, eventType, eventRowNumber);
+    }
+    return _cachedGet(
+      '/micro-lms/students/me/timetables/$courseId/$eventType/$eventRowNumber',
+      maxAge: CacheTtl.short,
+      parse: (json) => _parseList(json, TimetableSlot.fromJson),
+      label: 'fetching timetable variants',
+      onCached: onCached,
     );
   }
 

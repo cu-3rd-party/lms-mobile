@@ -15,9 +15,12 @@ import 'package:cumobile/data/models/course_overview.dart';
 import 'package:cumobile/data/models/student_task.dart';
 import 'package:cumobile/data/models/exam_item.dart';
 import 'package:cumobile/data/services/exams_service.dart';
+import 'package:cumobile/features/course/widgets/course_lessons_tab.dart';
 import 'package:cumobile/features/course/widgets/course_recordings_tab.dart';
 import 'package:cumobile/features/longread/pages/longread_page.dart';
 import 'package:cumobile/data/services/api_service.dart';
+
+enum _CourseSection { course, lessons, recordings }
 
 class CoursePage extends StatefulWidget {
   final Course course;
@@ -29,6 +32,12 @@ class CoursePage extends StatefulWidget {
 }
 
 class _CoursePageState extends State<CoursePage> with SyncTracker {
+  static const _sectionLabels = {
+    _CourseSection.course: 'Курс',
+    _CourseSection.lessons: 'Пары',
+    _CourseSection.recordings: 'Видеозаписи',
+  };
+
   CourseOverview? _overview;
   bool _isLoading = true;
   List<ExamItem> _exams = [];
@@ -37,7 +46,7 @@ class _CoursePageState extends State<CoursePage> with SyncTracker {
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  int _section = 0;
+  _CourseSection _section = _CourseSection.course;
   CourseProgress? _progress;
   StudentTask? _nearestDeadline;
 
@@ -149,9 +158,14 @@ class _CoursePageState extends State<CoursePage> with SyncTracker {
         if (!_isSearching) _buildSectionSwitch(isIos),
         Expanded(
           child: IndexedStack(
-            index: _section,
+            index: _sections.indexOf(_section),
             children: [
               courseBody,
+              if (!widget.course.isArchived)
+                CourseLessonsTab(
+                  courseId: widget.course.id,
+                  active: _section == _CourseSection.lessons,
+                ),
               CourseRecordingsTab(
                 courseId: widget.course.id,
                 themeColor: widget.course.categoryColor,
@@ -161,7 +175,7 @@ class _CoursePageState extends State<CoursePage> with SyncTracker {
         ),
       ],
     );
-    final canSearch = _section == 0;
+    final canSearch = _section == _CourseSection.course;
 
     if (isIos) {
       return CupertinoPageScaffold(
@@ -285,34 +299,48 @@ class _CoursePageState extends State<CoursePage> with SyncTracker {
     );
   }
 
+  /// У архивного курса нет пар в расписании этого семестра — студент в него
+  /// не записан, и LMS не отдаёт варианты.
+  List<_CourseSection> get _sections {
+    return widget.course.isArchived
+        ? const [_CourseSection.course, _CourseSection.recordings]
+        : _CourseSection.values;
+  }
+
   Widget _buildSectionSwitch(bool isIos) {
     final c = AppColors.of(context);
-    const labels = {0: 'Курс', 1: 'Видеозаписи'};
+    final sections = _sections;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: SizedBox(
         width: double.infinity,
         child: isIos
-            ? CupertinoSlidingSegmentedControl<int>(
+            ? CupertinoSlidingSegmentedControl<_CourseSection>(
                 groupValue: _section,
                 backgroundColor: c.surface,
                 thumbColor: c.accent.withValues(alpha: 0.3),
-                children: labels.map(
-                  (key, label) => MapEntry(
-                    key,
-                    Padding(
+                children: {
+                  for (final section in sections)
+                    section: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Text(label, style: const TextStyle(fontSize: 13)),
+                      child: Text(
+                        _sectionLabels[section]!,
+                        style: const TextStyle(fontSize: 13),
+                      ),
                     ),
-                  ),
-                ),
+                },
                 onValueChanged: (value) {
                   if (value != null) setState(() => _section = value);
                 },
               )
-            : SegmentedButton<int>(
-                segments: labels.entries
-                    .map((e) => ButtonSegment<int>(value: e.key, label: Text(e.value)))
+            : SegmentedButton<_CourseSection>(
+                segments: sections
+                    .map(
+                      (section) => ButtonSegment<_CourseSection>(
+                        value: section,
+                        label: Text(_sectionLabels[section]!),
+                      ),
+                    )
                     .toList(),
                 selected: {_section},
                 showSelectedIcon: false,
