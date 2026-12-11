@@ -1,0 +1,28 @@
+# Проверки — те же команды, что и локально: flutter analyze, flutter test.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: homelab-docker
+    # Flutter — той же версии, на которой собирается приложение (.metadata, README).
+    container:
+      image: ghcr.io/cirruslabs/flutter:3.38.5
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # pubspec.lock лежит в репозитории: если он разошёлся с pubspec.yaml —
+      # это ошибка, а не повод молча его переписать.
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
